@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CERTICMS VENDAS</title>
+
+<style>
+body{
+  margin:0;
+  font-family: Arial;
+  background: linear-gradient(135deg,#22c55e,#16a34a);
+}
+
+.app{
+  max-width:500px;
+  margin:auto;
+  background:#fff;
+  min-height:100vh;
+  border-radius:20px 20px 0 0;
+  padding:15px;
+}
+
+h2{text-align:center;}
+
+input,select,button{
+  width:100%;
+  padding:12px;
+  margin:6px 0;
+  border-radius:10px;
+  border:1px solid #ddd;
+}
+
+button{
+  background:#22c55e;
+  color:#fff;
+  font-weight:bold;
+}
+
+.card{
+  background:#f8fafc;
+  padding:12px;
+  border-radius:12px;
+  margin-top:10px;
+}
+
+.actions{
+  display:flex;
+  gap:5px;
+}
+
+.btn-blue{background:#3b82f6;color:#fff;}
+.btn-danger{background:#ef4444;color:#fff;}
+
+.badge{
+  background:#22c55e;
+  color:#fff;
+  padding:3px 8px;
+  border-radius:20px;
+  font-size:12px;
+}
+
+.hidden{display:none;}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<!-- LOGIN -->
+<div id="loginBox">
+<h2>🔐 Login</h2>
+<input id="loginUser" placeholder="Usuário">
+<input id="loginPass" type="password" placeholder="Senha">
+<button onclick="login()">ACESSAR</button>
+</div>
+
+<!-- SISTEMA -->
+<div id="app" class="hidden">
+
+<h2>CRM WhatsApp</h2>
+
+<input id="cnpj" placeholder="CNPJ">
+<button onclick="buscarCNPJ()">Buscar CNPJ</button>
+
+<input id="empresa" placeholder="Empresa">
+<input id="responsavel" placeholder="Responsável">
+<input id="telefone" placeholder="Telefone">
+
+<button onclick="salvar()">Salvar Lead</button>
+
+<select id="filtro" onchange="render()">
+<option>Todos</option>
+<option>Novo</option>
+<option>Mensagem enviada</option>
+<option>Respondeu</option>
+<option>Fechado</option>
+<option>Sem interesse</option>
+</select>
+
+<div id="lista"></div>
+
+</div>
+</div>
+
+<script>
+
+// LOGIN
+function login(){
+  let u = document.getElementById('loginUser').value;
+  let p = document.getElementById('loginPass').value;
+
+  if(
+    (u === 'Davidson' && p === '1234') ||
+    (u === 'Carol' && p === '1234')
+  ){
+    localStorage.setItem('session', u);
+    iniciar();
+  }else{
+    alert('Login inválido');
+  }
+}
+
+// INICIAR
+function iniciar(){
+  if(!localStorage.getItem('session')) return;
+
+  document.getElementById('loginBox').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+
+  render();
+}
+
+// DADOS
+let leads = JSON.parse(localStorage.getItem('leads')) || [];
+
+function salvar(){
+  let empresa = document.getElementById('empresa').value;
+  let telefone = document.getElementById('telefone').value;
+  let responsavel = document.getElementById('responsavel').value;
+
+  if(!empresa || !telefone){
+    alert('Preencha os campos');
+    return;
+  }
+
+  leads.push({
+    empresa,
+    telefone,
+    responsavel,
+    status:'Novo'
+  });
+
+  localStorage.setItem('leads', JSON.stringify(leads));
+
+  render();
+}
+
+// BUSCAR CNPJ (API gratuita)
+async function buscarCNPJ(){
+  let cnpj = document.getElementById('cnpj').value.replace(/\D/g,'');
+
+  if(cnpj.length !== 14){
+    alert('CNPJ inválido');
+    return;
+  }
+
+  try{
+    let res = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + cnpj);
+    let data = await res.json();
+
+    document.getElementById('empresa').value = data.razao_social || '';
+    document.getElementById('responsavel').value = data.qsa?.[0]?.nome_socio || '';
+
+  }catch{
+    alert('Erro ao buscar CNPJ');
+  }
+}
+
+// WHATSAPP
+function enviar(i){
+  let l = leads[i];
+
+  let msg = `Olá! Tudo bem?\n\nVi que sua empresa ${l.empresa} foi aberta recentemente 👏\nParabéns por essa conquista!\n\nAqui é o Erick, da CERTICMS.\n\nVocê já providenciou seu certificado digital?\nEle é essencial para emitir nota fiscal e manter sua empresa regular.\n\nConsigo te ajudar HOJE MESMO.\nQuer agilizar isso agora?`;
+
+  window.open(`https://wa.me/${l.telefone}?text=${encodeURIComponent(msg)}`);
+
+  leads[i].status = 'Mensagem enviada';
+  localStorage.setItem('leads', JSON.stringify(leads));
+  render();
+}
+
+// EXCLUIR
+function excluir(i){
+  if(confirm('Excluir lead?')){
+    leads.splice(i,1);
+    localStorage.setItem('leads', JSON.stringify(leads));
+    render();
+  }
+}
+
+// STATUS
+function updateStatus(i,val){
+  leads[i].status = val;
+  localStorage.setItem('leads', JSON.stringify(leads));
+}
+
+// LISTA
+function render(){
+  let lista = document.getElementById('lista');
+  let filtro = document.getElementById('filtro').value;
+
+  lista.innerHTML = '';
+
+  leads
+  .filter(l => filtro === 'Todos' || l.status === filtro)
+  .forEach((l,i)=>{
+
+    lista.innerHTML += `
+    <div class="card">
+      <strong>${l.empresa}</strong>
+      <span class="badge">${l.status}</span><br>
+      📞 ${l.telefone}<br>
+
+      <select onchange="updateStatus(${i},this.value)">
+        <option ${l.status==='Novo'?'selected':''}>Novo</option>
+        <option ${l.status==='Mensagem enviada'?'selected':''}>Mensagem enviada</option>
+        <option ${l.status==='Respondeu'?'selected':''}>Respondeu</option>
+        <option ${l.status==='Fechado'?'selected':''}>Fechado</option>
+        <option ${l.status==='Sem interesse'?'selected':''}>Sem interesse</option>
+      </select>
+
+      <div class="actions">
+        <button class="btn-blue" onclick="enviar(${i})">WhatsApp</button>
+        <button class="btn-danger" onclick="excluir(${i})">Excluir</button>
+      </div>
+    </div>
+    `;
+  });
+}
+
+// AUTO LOGIN
+iniciar();
+
+</script>
+
+</body>
+</html>
